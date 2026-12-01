@@ -4,11 +4,13 @@
 package tfe
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -20,9 +22,36 @@ import (
 )
 
 func TestUploadConfigReplayAndIsolation(t *testing.T) {
-	pack := testPackedConfig(t)
-	data, err := pack.archiveBytes()
-	require.NoError(t, err)
+	t.Run("buffer", func(t *testing.T) {
+		data := packConfigBytes(t, testConfigDir(t))
+		assertConfigUploadReplay(t, bytes.NewReader(data), data)
+	})
+	t.Run("file", func(t *testing.T) {
+		file, err := os.CreateTemp(t.TempDir(), "config-*.tar.gz")
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, file.Close()) })
+		size, err := PackConfig(t.Context(), testConfigDir(t), file)
+		require.NoError(t, err)
+		require.Positive(t, size)
+		info, err := file.Stat()
+		require.NoError(t, err)
+		require.Equal(t, info.Size(), size)
+		data, err := io.ReadAll(io.NewSectionReader(file, 0, size))
+		require.NoError(t, err)
+		require.Equal(t, "test config", readConfigArchive(t, bytes.NewReader(data))["main.tf"].body)
+
+		// Bytes past the requested range must not be sent on either attempt.
+		n, err := file.WriteString("outside the archive")
+		require.NoError(t, err)
+		assertConfigUploadReplay(t, file, data)
+		pos, err := file.Seek(0, io.SeekCurrent)
+		require.NoError(t, err, "upload must leave the file open")
+		require.Equal(t, size+int64(n), pos, "upload must not move the file position")
+	})
+}
+
+func assertConfigUploadReplay(t *testing.T, src io.ReaderAt, data []byte) {
+	t.Helper()
 	var requests atomic.Int32
 	const targetPath = "/outside-api/a%2Fb?sig=dummy%2Bvalue&part=one&part=two"
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,12 +87,10 @@ func TestUploadConfigReplayAndIsolation(t *testing.T) {
 	})
 	require.NoError(t, err)
 	useLocalUploadTLS(client, srv)
-	require.NoError(t, client.UploadConfig(t.Context(), configUploadVersion(srv.URL+targetPath), pack))
+	require.NoError(t, client.UploadConfig(t.Context(), configUploadVersion(srv.URL+targetPath), src, int64(len(data))))
 	require.EqualValues(t, 2, requests.Load())
 	require.Zero(t, apiCalls.Load())
 	require.Zero(t, apiRetries.Load())
-	_, err = pack.archiveBytes()
-	require.NoError(t, err, "UploadConfig must not close caller-owned storage")
 }
 
 func TestUploadConfigResponses(t *testing.T) {
@@ -93,7 +120,8 @@ func TestUploadConfigResponses(t *testing.T) {
 			t.Cleanup(srv.Close)
 			client := newTestConfigClient(t)
 			useLocalUploadTLS(client, srv)
-			err := client.UploadConfig(t.Context(), configUploadVersion(srv.URL+"/object?sig="+secret), testPackedConfig(t))
+			src := bytes.NewReader(packConfigBytes(t, testConfigDir(t)))
+			err := client.UploadConfig(t.Context(), configUploadVersion(srv.URL+"/object?sig="+secret), src, src.Size())
 			require.ErrorContains(t, err, test.want)
 			require.NotContains(t, err.Error(), secret)
 			require.Equal(t, test.attempts, attempts.Load())
@@ -109,7 +137,7 @@ func TestUploadConfigValidation(t *testing.T) {
 		requests.Add(1)
 		return nil, errors.New("unexpected request")
 	})}
-	pack := testPackedConfig(t)
+	src := bytes.NewReader(packConfigBytes(t, testConfigDir(t)))
 	const secret = "dummy-capability-secret"
 	for _, target := range []string{
 		"/object?sig=" + secret,
@@ -119,7 +147,7 @@ func TestUploadConfigValidation(t *testing.T) {
 		"https://example.test/%zz?sig=" + secret,
 		"https://:443/object?sig=" + secret,
 	} {
-		err := client.UploadConfig(t.Context(), configUploadVersion(target), pack)
+		err := client.UploadConfig(t.Context(), configUploadVersion(target), src, src.Size())
 		require.ErrorContains(t, err, "invalid HTTPS upload URL")
 		require.NotContains(t, err.Error(), secret)
 	}
@@ -128,12 +156,13 @@ func TestUploadConfigValidation(t *testing.T) {
 	versionWithoutAttributes := models.NewConfigurationVersions()
 	versionWithoutAttributes.SetAttributes(nilAttributes)
 	for _, version := range []models.ConfigurationVersionsable{nil, nilVersion, versionWithoutAttributes, configUploadVersion("")} {
-		require.ErrorContains(t, client.UploadConfig(t.Context(), version, pack), "has no upload URL")
+		require.ErrorContains(t, client.UploadConfig(t.Context(), version, src, src.Size()), "has no upload URL")
 	}
 	target := configUploadVersion("https://example.test/object")
-	require.ErrorContains(t, client.UploadConfig(t.Context(), target, nil), "a packed config is required")
-	require.NoError(t, pack.Close())
-	require.ErrorContains(t, client.UploadConfig(t.Context(), target, pack), "closed or uninitialized")
+	require.ErrorContains(t, client.UploadConfig(t.Context(), target, nil, src.Size()), "archive reader is required")
+	for _, size := range []int64{0, -1} {
+		require.ErrorContains(t, client.UploadConfig(t.Context(), target, src, size), "archive size must be positive")
+	}
 	require.Zero(t, requests.Load())
 }
 
@@ -144,12 +173,13 @@ func TestUploadConfigTransportErrorAndCancellation(t *testing.T) {
 		client.configUploadClient = &http.Client{Transport: configRoundTripper(func(r *http.Request) (*http.Response, error) {
 			return nil, errors.New(r.URL.String())
 		})}
-		err := client.UploadConfig(t.Context(), configUploadVersion("https://example.test/object?sig="+secret), testPackedConfig(t))
+		src := bytes.NewReader(packConfigBytes(t, testConfigDir(t)))
+		err := client.UploadConfig(t.Context(), configUploadVersion("https://example.test/object?sig="+secret), src, src.Size())
 		require.ErrorContains(t, err, "network request failed")
 		require.NotContains(t, err.Error(), secret)
 	})
 	t.Run("deadline interrupts backoff", func(t *testing.T) {
-		pack := testPackedConfig(t)
+		src := bytes.NewReader(packConfigBytes(t, testConfigDir(t)))
 		synctest.Test(t, func(t *testing.T) {
 			client := newTestConfigClient(t)
 			attempts := 0
@@ -159,11 +189,26 @@ func TestUploadConfigTransportErrorAndCancellation(t *testing.T) {
 			})}
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 			defer cancel()
-			err := client.UploadConfig(ctx, configUploadVersion("https://example.test/object"), pack)
+			err := client.UploadConfig(ctx, configUploadVersion("https://example.test/object"), src, src.Size())
 			require.ErrorIs(t, err, context.DeadlineExceeded)
 			require.Equal(t, 1, attempts)
 		})
 	})
+}
+
+func TestUploadConfigStopsReadingOnReturn(t *testing.T) {
+	client := newTestConfigClient(t)
+	var requestBody io.ReadCloser
+	client.configUploadClient = &http.Client{Transport: configRoundTripper(func(req *http.Request) (*http.Response, error) {
+		// Simulate a transport that returns a response before closing the body.
+		requestBody = req.Body
+		return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
+	})}
+	src := bytes.NewReader(packConfigBytes(t, testConfigDir(t)))
+	require.NoError(t, client.UploadConfig(t.Context(), configUploadVersion("https://example.test/object"), src, src.Size()))
+	_, err := requestBody.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.NoError(t, requestBody.Close())
 }
 
 func useLocalUploadTLS(client *Client, server *httptest.Server) {
@@ -180,14 +225,11 @@ func newTestConfigClient(t *testing.T) *Client {
 	return client
 }
 
-func testPackedConfig(t *testing.T) *PackedConfig {
+func testConfigDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	writeConfigFixture(t, dir, "main.tf", "test config")
-	pack, err := PackConfig(t.Context(), dir)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, pack.Close()) })
-	return pack
+	return dir
 }
 
 func configUploadVersion(target string) *models.ConfigurationVersions {

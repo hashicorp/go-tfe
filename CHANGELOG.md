@@ -1,6 +1,6 @@
 # Unreleased
 
-* Enhancement: Add `PackConfig` and `Client.UploadConfig` to package a Terraform config directory in memory and upload it to a configuration version.
+* Enhancement: Add `PackConfig` and `Client.UploadConfig` to package a Terraform config directory into caller-provided storage and upload it to a configuration version.
 
 # v2.16.0
 

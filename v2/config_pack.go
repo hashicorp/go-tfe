@@ -4,13 +4,12 @@
 package tfe
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/hashicorp/go-slug"
 )
@@ -39,43 +38,41 @@ func WithExternalSymlinkDereference() PackConfigOption {
 	return func(o *packConfigOptions) { o.externalDereference = true }
 }
 
-// PackedConfig is a completed tar.gz archive kept in memory. The caller must
-// close it when finished. Do not copy a PackedConfig.
-type PackedConfig struct {
-	mu   sync.Mutex
-	data []byte
-}
-
-// PackConfig packs the contents of configDir without making an API request.
+// PackConfig writes a tar.gz archive of the contents of configDir to dst
+// without making an API request. It returns the number of compressed bytes
+// written on success. It does not close dst. If packing fails, discard any
+// partial archive in dst.
 // The directory itself must not be a symlink. By default, .terraformignore
 // rules and default exclusions apply, and external symlinks are rejected.
 //
-// Packing uses memory that grows with the archive and has no default size
-// limit. Pack a stable, trusted source tree. Cancellation does not interrupt
-// packing once the directory traversal has started.
-func PackConfig(ctx context.Context, configDir string, opts ...PackConfigOption) (*PackedConfig, error) {
+// Pack a stable, trusted source tree. If dst is a file, keep it outside that
+// tree. Cancellation does not interrupt packing once traversal has started.
+func PackConfig(ctx context.Context, configDir string, dst io.Writer, opts ...PackConfigOption) (int64, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return 0, err
+	}
+	if dst == nil {
+		return 0, errors.New("pack config: an archive writer is required")
 	}
 	if configDir == "" {
-		return nil, errors.New("pack config: config directory is required")
+		return 0, errors.New("pack config: config directory is required")
 	}
 	dir := filepath.Clean(configDir)
 	info, err := os.Lstat(dir)
 	if err != nil {
-		return nil, fmt.Errorf("pack config: inspect config directory: %w", err)
+		return 0, fmt.Errorf("pack config: inspect config directory: %w", err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, errors.New("pack config: config directory must not be a symbolic link")
+		return 0, errors.New("pack config: config directory must not be a symbolic link")
 	}
 	if !info.IsDir() {
-		return nil, errors.New("pack config: config path must be a directory")
+		return 0, errors.New("pack config: config path must be a directory")
 	}
 
 	options := packConfigOptions{terraformIgnore: true}
 	for _, option := range opts {
 		if option == nil {
-			return nil, errors.New("pack config: invalid nil option")
+			return 0, errors.New("pack config: invalid nil option")
 		}
 		option(&options)
 	}
@@ -88,50 +85,41 @@ func PackConfig(ctx context.Context, configDir string, opts ...PackConfigOption)
 	}
 	packer, err := slug.NewPacker(slugOptions...)
 	if err != nil {
-		return nil, fmt.Errorf("pack config: %w", err)
+		return 0, fmt.Errorf("pack config: %w", err)
 	}
 
-	var buffer bytes.Buffer
 	if options.terraformIgnore {
 		select {
 		case configIgnorePackSlot <- struct{}{}:
 			defer func() { <-configIgnorePackSlot }()
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return 0, ctx.Err()
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return 0, err
 	}
-	_, err = packer.Pack(dir, &buffer)
+	archive := &configArchiveWriter{dst: dst}
+	_, err = packer.Pack(dir, archive)
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
+		return 0, ctxErr
 	}
 	if err != nil {
-		return nil, fmt.Errorf("pack config: %w", err)
+		return 0, fmt.Errorf("pack config: %w", err)
 	}
-	return &PackedConfig{data: buffer.Bytes()}, nil
+	return archive.size, nil
 }
 
-// Close releases the archive and prevents subsequent uploads. It is safe to
-// call Close more than once. Close does not cancel an upload already in progress.
-func (p *PackedConfig) Close() error {
-	if p != nil {
-		p.mu.Lock()
-		p.data = nil
-		p.mu.Unlock()
-	}
-	return nil
+type configArchiveWriter struct {
+	dst  io.Writer
+	size int64
 }
 
-func (p *PackedConfig) archiveBytes() ([]byte, error) {
-	if p == nil {
-		return nil, errors.New("upload config: a packed config is required")
+func (w *configArchiveWriter) Write(p []byte) (int, error) {
+	n, err := w.dst.Write(p)
+	w.size += int64(n)
+	if err == nil && n < len(p) {
+		err = io.ErrShortWrite
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.data == nil {
-		return nil, errors.New("upload config: packed config is closed or uninitialized")
-	}
-	return p.data, nil
+	return n, err
 }

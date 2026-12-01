@@ -4,7 +4,6 @@
 package tfe
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/go-tfe/v2/api/models"
@@ -42,23 +42,31 @@ var defaultConfigUploadClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// UploadConfig sends config to the upload URL returned when the configuration
-// version was created. It does not create the version or wait for it to be ready.
-// The caller is responsible for closing config.
+// UploadConfig sends a tar.gz archive to the upload URL returned when the
+// configuration version was created. It does not create the version or wait
+// for it to be ready.
+//
+// src must contain size bytes of compressed archive data starting at offset
+// zero (size must be positive). UploadConfig can reread that range on retry
+// without changing the source's read position. Keep src open and unchanged
+// until UploadConfig returns. UploadConfig does not close src. Reads must
+// return promptly; a context deadline cannot interrupt a blocked ReadAt.
 //
 // UploadConfig requires HTTPS and does not follow redirects. It uses system
 // TLS trust and environment proxies, not [Config.HTTPTransport] or API headers.
 // The upload URL is a credential; do not log the response that contains it.
-func (c *Client) UploadConfig(ctx context.Context, configVersion models.ConfigurationVersionsable, config *PackedConfig) error {
+func (c *Client) UploadConfig(ctx context.Context, configVersion models.ConfigurationVersionsable, src io.ReaderAt, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if c == nil || c.configUploadClient == nil {
 		return errors.New("upload config: client is uninitialized")
 	}
-	data, err := config.archiveBytes()
-	if err != nil {
-		return err
+	if src == nil {
+		return errors.New("upload config: an archive reader is required")
+	}
+	if size <= 0 {
+		return errors.New("upload config: archive size must be positive")
 	}
 	target, err := configUploadTarget(configVersion)
 	if err != nil {
@@ -67,7 +75,7 @@ func (c *Client) UploadConfig(ctx context.Context, configVersion models.Configur
 	ctx, cancel := context.WithTimeout(ctx, configUploadTimeout)
 	defer cancel()
 	for attempt := 1; ; attempt++ {
-		retry, err := c.putConfig(ctx, target, data)
+		retry, err := c.putConfig(ctx, target, src, size)
 		if !retry || attempt == configUploadAttempts {
 			return err
 		}
@@ -101,12 +109,14 @@ func configUploadTarget(version models.ConfigurationVersionsable) (string, error
 	return *raw, nil
 }
 
-func (c *Client) putConfig(ctx context.Context, target string, data []byte) (bool, error) {
-	// A bytes.Reader lets net/http infer the content length.
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(data))
+func (c *Client) putConfig(ctx context.Context, target string, src io.ReaderAt, size int64) (bool, error) {
+	body := &configUploadBody{reader: io.NewSectionReader(src, 0, size)}
+	defer body.stopReading()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, body)
 	if err != nil {
 		return false, errors.New("upload config: cannot create request")
 	}
+	req.ContentLength = size
 	req.Header.Set("Content-Type", "application/octet-stream")
 	resp, err := c.configUploadClient.Do(req)
 	if err != nil {
@@ -135,4 +145,32 @@ func (c *Client) putConfig(ctx context.Context, target string, data []byte) (boo
 	default:
 		return false, statusErr
 	}
+}
+
+// The transport may still be writing a request after Do returns. Closing the
+// body waits for any in-flight read and prevents further reads without closing
+// the caller's archive.
+type configUploadBody struct {
+	mu     sync.Mutex
+	reader *io.SectionReader
+}
+
+func (b *configUploadBody) Read(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.reader == nil {
+		return 0, io.ErrClosedPipe
+	}
+	return b.reader.Read(p)
+}
+
+func (b *configUploadBody) Close() error {
+	b.stopReading()
+	return nil
+}
+
+func (b *configUploadBody) stopReading() {
+	b.mu.Lock()
+	b.reader = nil
+	b.mu.Unlock()
 }
