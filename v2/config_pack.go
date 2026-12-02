@@ -45,8 +45,13 @@ func WithExternalSymlinkDereference() PackConfigOption {
 // The directory itself must not be a symlink. By default, .terraformignore
 // rules and default exclusions apply, and external symlinks are rejected.
 //
+// To pass the archive directly to [Client.UploadConfig], use an empty buffer
+// or a new file so the archive starts at offset zero.
+//
 // Pack a stable, trusted source tree. If dst is a file, keep it outside that
 // tree. Cancellation does not interrupt packing once traversal has started.
+// Ignore-enabled calls are serialized, so a blocked dst can delay other calls
+// that apply ignore rules.
 func PackConfig(ctx context.Context, configDir string, dst io.Writer, opts ...PackConfigOption) (int64, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err

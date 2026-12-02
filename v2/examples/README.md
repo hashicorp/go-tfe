@@ -73,7 +73,13 @@ if err != nil {
 return client.UploadConfig(ctx, version, archive, size)
 ```
 
-If you prefer to keep the compressed archive in memory, use a buffer.
+Use a `bytes.Buffer` only when you know the archive will be small. A
+`bytes.Buffer` has no built-in size limit, so prefer a temporary file when the
+archive size is unknown. If you need to keep the archive in memory, wrap the
+buffer in an `io.Writer` that rejects writes before they exceed a limit you set
+on compressed bytes. Checking the size after `PackConfig` returns is too late
+to prevent the buffer from growing.
+
 `bytes.NewReader` reads the buffer's bytes without copying them.
 
 ```go

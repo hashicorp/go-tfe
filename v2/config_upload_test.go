@@ -196,6 +196,34 @@ func TestUploadConfigTransportErrorAndCancellation(t *testing.T) {
 	})
 }
 
+func TestUploadConfigArchiveReadError(t *testing.T) {
+	const privateDetail = "dummy-private-detail"
+	for _, test := range []struct {
+		name string
+		src  io.ReaderAt
+	}{
+		{"short source", bytes.NewReader([]byte("short"))},
+		{"read failure", configReaderAtFunc(func([]byte, int64) (int, error) {
+			return 0, errors.New(privateDetail)
+		})},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := newTestConfigClient(t)
+			attempts := 0
+			client.configUploadClient = &http.Client{Transport: configRoundTripper(func(req *http.Request) (*http.Response, error) {
+				attempts++
+				defer req.Body.Close()
+				_, err := io.Copy(io.Discard, req.Body)
+				return nil, err
+			})}
+			version := configUploadVersion("https://example.test/object?sig=" + privateDetail)
+			err := client.UploadConfig(t.Context(), version, test.src, 10)
+			require.EqualError(t, err, "upload config: cannot read archive")
+			require.Equal(t, 1, attempts)
+		})
+	}
+}
+
 func TestUploadConfigStopsReadingOnReturn(t *testing.T) {
 	client := newTestConfigClient(t)
 	var requestBody io.ReadCloser
@@ -238,6 +266,12 @@ func configUploadVersion(target string) *models.ConfigurationVersions {
 	attrs.SetUploadUrl(&target)
 	version.SetAttributes(attrs)
 	return version
+}
+
+type configReaderAtFunc func([]byte, int64) (int, error)
+
+func (f configReaderAtFunc) ReadAt(p []byte, off int64) (int, error) {
+	return f(p, off)
 }
 
 type configRoundTripper func(*http.Request) (*http.Response, error)

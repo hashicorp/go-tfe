@@ -110,8 +110,7 @@ func configUploadTarget(version models.ConfigurationVersionsable) (string, error
 }
 
 func (c *Client) putConfig(ctx context.Context, target string, src io.ReaderAt, size int64) (bool, error) {
-	body := &configUploadBody{reader: io.NewSectionReader(src, 0, size)}
-	defer body.stopReading()
+	body := &configUploadBody{reader: io.NewSectionReader(src, 0, size), remaining: size}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, body)
 	if err != nil {
 		return false, errors.New("upload config: cannot create request")
@@ -119,20 +118,24 @@ func (c *Client) putConfig(ctx context.Context, target string, src io.ReaderAt, 
 	req.ContentLength = size
 	req.Header.Set("Content-Type", "application/octet-stream")
 	resp, err := c.configUploadClient.Do(req)
+	if err == nil {
+		// Limit the drain for connection reuse; never interpret server response data.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, configUploadDrain)) //nolint:errcheck
+		_ = resp.Body.Close()                                                    //nolint:errcheck
+	}
+	readFailed := body.stopReading()
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return false, ctxErr
+	}
+	succeeded := err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300
+	if readFailed && (err != nil || succeeded) {
+		return false, errors.New("upload config: cannot read archive")
+	}
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return false, ctxErr
-		}
 		// Do not return or wrap transport errors, which can contain the URL.
 		return true, errors.New("upload config: network request failed")
 	}
-	// Limit the drain for connection reuse; never interpret server response data.
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, configUploadDrain)) //nolint:errcheck
-	_ = resp.Body.Close()                                                    //nolint:errcheck
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	if succeeded {
 		return false, nil
 	}
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
@@ -151,8 +154,10 @@ func (c *Client) putConfig(ctx context.Context, target string, src io.ReaderAt, 
 // body waits for any in-flight read and prevents further reads without closing
 // the caller's archive.
 type configUploadBody struct {
-	mu     sync.Mutex
-	reader *io.SectionReader
+	mu         sync.Mutex
+	reader     *io.SectionReader
+	remaining  int64
+	readFailed bool
 }
 
 func (b *configUploadBody) Read(p []byte) (int, error) {
@@ -161,7 +166,16 @@ func (b *configUploadBody) Read(p []byte) (int, error) {
 	if b.reader == nil {
 		return 0, io.ErrClosedPipe
 	}
-	return b.reader.Read(p)
+	n, err := b.reader.Read(p)
+	b.remaining -= int64(n)
+	if err == io.EOF && b.remaining > 0 {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil && err != io.EOF {
+		// Track the failure without relying on or exposing the transport error.
+		b.readFailed = true
+	}
+	return n, err
 }
 
 func (b *configUploadBody) Close() error {
@@ -169,8 +183,9 @@ func (b *configUploadBody) Close() error {
 	return nil
 }
 
-func (b *configUploadBody) stopReading() {
+func (b *configUploadBody) stopReading() bool {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.reader = nil
-	b.mu.Unlock()
+	return b.readFailed
 }
