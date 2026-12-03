@@ -50,9 +50,12 @@ doesn't leave a pending version. In the snippets below, `createVersion` is
 your API call to create a configuration version and return its model. Set
 `auto-queue-runs` to `false` on creation if you only want to upload.
 
-Use a temporary file to avoid holding the whole archive in memory. Choose a
-`tempDir` outside the config tree. The same file handle works for packing and
-uploading; there is no need to rewind it.
+`PackConfig` writes to an `io.Writer` you provide, so you can choose a temporary
+file or an in-memory buffer.
+
+For larger archives, use a temporary file to avoid holding the entire archive
+in memory. Choose a `tempDir` outside the config tree. Pass the same file handle
+to `UploadConfig` without rewinding.
 
 ```go
 archive, err := os.CreateTemp(tempDir, "config-*.tar.gz")
@@ -73,14 +76,10 @@ if err != nil {
 return client.UploadConfig(ctx, version, archive, size)
 ```
 
-Use a `bytes.Buffer` only when you know the archive will be small. A
-`bytes.Buffer` has no built-in size limit, so prefer a temporary file when the
-archive size is unknown. If you need to keep the archive in memory, wrap the
-buffer in an `io.Writer` that rejects writes before they exceed a limit you set
-on compressed bytes. Checking the size after `PackConfig` returns is too late
-to prevent the buffer from growing.
-
-`bytes.NewReader` reads the buffer's bytes without copying them.
+Use a `bytes.Buffer` to keep the archive in memory. To limit its size, wrap the
+buffer in an `io.Writer` that rejects writes that would exceed your
+compressed-byte limit. `bytes.NewReader` reads the buffer's bytes without
+copying them.
 
 ```go
 var archive bytes.Buffer
