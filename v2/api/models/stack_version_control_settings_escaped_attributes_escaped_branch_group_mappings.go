@@ -10,9 +10,9 @@ import (
 type StackVersionControlSettings_attributes_branchGroupMappings struct {
     // Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
     additionalData map[string]any
-    // Branch name.
+    // Branch name. Must be a valid Git branch name: it can't be empty, `@` or `HEAD`, can't contain spaces, control characters, `~`, `^`, `:`, `?`, `*`, `[`, `\`, `..`, `@{` or `//`, can't start with `-` or `/`, can't end with `/` or `.`, and no `/`-separated part can start with `.` or end with `.lock`.
     branch *string
-    // Deployment group names mapped to this branch.
+    // Deployment group names mapped to this branch. Each must be a valid HCL identifier: a letter or `_`, followed by letters, digits, `_` or `-`.
     groups []string
 }
 // NewStackVersionControlSettings_attributes_branchGroupMappings instantiates a new StackVersionControlSettings_attributes_branchGroupMappings and sets the default values.
@@ -32,7 +32,7 @@ func CreateStackVersionControlSettings_attributes_branchGroupMappingsFromDiscrim
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) GetAdditionalData()(map[string]any) {
     return m.additionalData
 }
-// GetBranch gets the branch property value. Branch name.
+// GetBranch gets the branch property value. Branch name. Must be a valid Git branch name: it can't be empty, `@` or `HEAD`, can't contain spaces, control characters, `~`, `^`, `:`, `?`, `*`, `[`, `\`, `..`, `@{` or `//`, can't start with `-` or `/`, can't end with `/` or `.`, and no `/`-separated part can start with `.` or end with `.lock`.
 // returns a *string when successful
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) GetBranch()(*string) {
     return m.branch
@@ -69,7 +69,7 @@ func (m *StackVersionControlSettings_attributes_branchGroupMappings) GetFieldDes
     }
     return res
 }
-// GetGroups gets the groups property value. Deployment group names mapped to this branch.
+// GetGroups gets the groups property value. Deployment group names mapped to this branch. Each must be a valid HCL identifier: a letter or `_`, followed by letters, digits, `_` or `-`.
 // returns a []string when successful
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) GetGroups()([]string) {
     return m.groups
@@ -100,11 +100,11 @@ func (m *StackVersionControlSettings_attributes_branchGroupMappings) Serialize(w
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) SetAdditionalData(value map[string]any)() {
     m.additionalData = value
 }
-// SetBranch sets the branch property value. Branch name.
+// SetBranch sets the branch property value. Branch name. Must be a valid Git branch name: it can't be empty, `@` or `HEAD`, can't contain spaces, control characters, `~`, `^`, `:`, `?`, `*`, `[`, `\`, `..`, `@{` or `//`, can't start with `-` or `/`, can't end with `/` or `.`, and no `/`-separated part can start with `.` or end with `.lock`.
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) SetBranch(value *string)() {
     m.branch = value
 }
-// SetGroups sets the groups property value. Deployment group names mapped to this branch.
+// SetGroups sets the groups property value. Deployment group names mapped to this branch. Each must be a valid HCL identifier: a letter or `_`, followed by letters, digits, `_` or `-`.
 func (m *StackVersionControlSettings_attributes_branchGroupMappings) SetGroups(value []string)() {
     m.groups = value
 }
