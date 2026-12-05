@@ -39,6 +39,26 @@ func NewInAppNotificationsInAppNotificationsItemRequestBuilder(rawUrl string, re
     urlParams["request-raw-url"] = rawUrl
     return NewInAppNotificationsInAppNotificationsItemRequestBuilderInternal(urlParams, requestAdapter)
 }
+// Delete permanently deletes a feature announcement in any review status, along with every user's read state for it. A deleted approved announcement is removed from users' notifications immediately. This cannot be undone.This operation is only available in HCP Terraform.This operation is considered BETA, is SUBJECT TO CHANGE, and may be unavailable to some users.
+// returns a Errors error when the service returns a 401 status code
+// returns a Errors error when the service returns a 404 status code
+// returns a Errors error when the service returns a 4XX or 5XX status code
+func (m *InAppNotificationsInAppNotificationsItemRequestBuilder) Delete(ctx context.Context, requestConfiguration *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestConfiguration[i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.DefaultQueryParameters])(error) {
+    requestInfo, err := m.ToDeleteRequestInformation(ctx, requestConfiguration);
+    if err != nil {
+        return err
+    }
+    errorMapping := i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.ErrorMappings {
+        "401": i05d5aa6b14db285c2e8df48c915f7a7082b77b17cca0def522e18528f80bec16.CreateErrorsFromDiscriminatorValue,
+        "404": i05d5aa6b14db285c2e8df48c915f7a7082b77b17cca0def522e18528f80bec16.CreateErrorsFromDiscriminatorValue,
+        "XXX": i05d5aa6b14db285c2e8df48c915f7a7082b77b17cca0def522e18528f80bec16.CreateErrorsFromDiscriminatorValue,
+    }
+    err = m.BaseRequestBuilder.RequestAdapter.SendNoContent(ctx, requestInfo, errorMapping)
+    if err != nil {
+        return err
+    }
+    return nil
+}
 // Get gets a feature announcement in any review status. Use `include=created_by,approved_by` to include the users who created and approved it.This operation is only available in HCP Terraform.This operation is considered BETA, is SUBJECT TO CHANGE, and may be unavailable to some users.
 // returns a AdminInAppNotificationsEnvelopeable when successful
 // returns a Errors error when the service returns a 401 status code
@@ -92,6 +112,14 @@ func (m *InAppNotificationsInAppNotificationsItemRequestBuilder) Patch(ctx conte
         return nil, nil
     }
     return res.(i05d5aa6b14db285c2e8df48c915f7a7082b77b17cca0def522e18528f80bec16.AdminInAppNotificationsEnvelopeable), nil
+}
+// ToDeleteRequestInformation permanently deletes a feature announcement in any review status, along with every user's read state for it. A deleted approved announcement is removed from users' notifications immediately. This cannot be undone.This operation is only available in HCP Terraform.This operation is considered BETA, is SUBJECT TO CHANGE, and may be unavailable to some users.
+// returns a *RequestInformation when successful
+func (m *InAppNotificationsInAppNotificationsItemRequestBuilder) ToDeleteRequestInformation(ctx context.Context, requestConfiguration *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestConfiguration[i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.DefaultQueryParameters])(*i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestInformation, error) {
+    requestInfo := i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewRequestInformationWithMethodAndUrlTemplateAndPathParameters(i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.DELETE, m.BaseRequestBuilder.UrlTemplate, m.BaseRequestBuilder.PathParameters)
+    i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.ConfigureRequestInformation(requestInfo, requestConfiguration)
+    requestInfo.Headers.TryAdd("Accept", "application/vnd.api+json")
+    return requestInfo, nil
 }
 // ToGetRequestInformation gets a feature announcement in any review status. Use `include=created_by,approved_by` to include the users who created and approved it.This operation is only available in HCP Terraform.This operation is considered BETA, is SUBJECT TO CHANGE, and may be unavailable to some users.
 // returns a *RequestInformation when successful
