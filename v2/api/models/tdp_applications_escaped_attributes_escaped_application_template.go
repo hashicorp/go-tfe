@@ -9,8 +9,6 @@ import (
 
 // TdpApplications_attributes_applicationTemplate the template this application was created from, including its configuration.
 type TdpApplications_attributes_applicationTemplate struct {
-    // The actionCfgRefs property
-    actionCfgRefs []TdpApplications_attributes_applicationTemplate_actionCfgRefsable
     // Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
     additionalData map[string]any
     // A longer description of this template.
@@ -44,11 +42,6 @@ func NewTdpApplications_attributes_applicationTemplate()(*TdpApplications_attrib
 func CreateTdpApplications_attributes_applicationTemplateFromDiscriminatorValue(parseNode i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode)(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable, error) {
     return NewTdpApplications_attributes_applicationTemplate(), nil
 }
-// GetActionCfgRefs gets the action-cfg-refs property value. The actionCfgRefs property
-// returns a []TdpApplications_attributes_applicationTemplate_actionCfgRefsable when successful
-func (m *TdpApplications_attributes_applicationTemplate) GetActionCfgRefs()([]TdpApplications_attributes_applicationTemplate_actionCfgRefsable) {
-    return m.actionCfgRefs
-}
 // GetAdditionalData gets the AdditionalData property value. Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 // returns a map[string]any when successful
 func (m *TdpApplications_attributes_applicationTemplate) GetAdditionalData()(map[string]any) {
@@ -63,22 +56,6 @@ func (m *TdpApplications_attributes_applicationTemplate) GetDescription()(*strin
 // returns a map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode)(error) when successful
 func (m *TdpApplications_attributes_applicationTemplate) GetFieldDeserializers()(map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode)(error)) {
     res := make(map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode)(error))
-    res["action-cfg-refs"] = func (n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
-        val, err := n.GetCollectionOfObjectValues(CreateTdpApplications_attributes_applicationTemplate_actionCfgRefsFromDiscriminatorValue)
-        if err != nil {
-            return err
-        }
-        if val != nil {
-            res := make([]TdpApplications_attributes_applicationTemplate_actionCfgRefsable, len(val))
-            for i, v := range val {
-                if v != nil {
-                    res[i] = v.(TdpApplications_attributes_applicationTemplate_actionCfgRefsable)
-                }
-            }
-            m.SetActionCfgRefs(res)
-        }
-        return nil
-    }
     res["description"] = func (n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
         val, err := n.GetStringValue()
         if err != nil {
@@ -231,18 +208,6 @@ func (m *TdpApplications_attributes_applicationTemplate) GetVariableOptions()([]
 }
 // Serialize serializes information the current object
 func (m *TdpApplications_attributes_applicationTemplate) Serialize(writer i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.SerializationWriter)(error) {
-    if m.GetActionCfgRefs() != nil {
-        cast := make([]i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable, len(m.GetActionCfgRefs()))
-        for i, v := range m.GetActionCfgRefs() {
-            if v != nil {
-                cast[i] = v.(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable)
-            }
-        }
-        err := writer.WriteCollectionOfObjectValues("action-cfg-refs", cast)
-        if err != nil {
-            return err
-        }
-    }
     {
         err := writer.WriteStringValue("description", m.GetDescription())
         if err != nil {
@@ -311,10 +276,6 @@ func (m *TdpApplications_attributes_applicationTemplate) Serialize(writer i878a8
     }
     return nil
 }
-// SetActionCfgRefs sets the action-cfg-refs property value. The actionCfgRefs property
-func (m *TdpApplications_attributes_applicationTemplate) SetActionCfgRefs(value []TdpApplications_attributes_applicationTemplate_actionCfgRefsable)() {
-    m.actionCfgRefs = value
-}
 // SetAdditionalData sets the AdditionalData property value. Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 func (m *TdpApplications_attributes_applicationTemplate) SetAdditionalData(value map[string]any)() {
     m.additionalData = value
@@ -358,7 +319,6 @@ func (m *TdpApplications_attributes_applicationTemplate) SetVariableOptions(valu
 type TdpApplications_attributes_applicationTemplateable interface {
     i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.AdditionalDataHolder
     i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable
-    GetActionCfgRefs()([]TdpApplications_attributes_applicationTemplate_actionCfgRefsable)
     GetDescription()(*string)
     GetLabels()([]string)
     GetModuleId()(*string)
@@ -368,7 +328,6 @@ type TdpApplications_attributes_applicationTemplateable interface {
     GetSummary()(*string)
     GetTags()([]string)
     GetVariableOptions()([]TdpApplications_attributes_applicationTemplate_variableOptionsable)
-    SetActionCfgRefs(value []TdpApplications_attributes_applicationTemplate_actionCfgRefsable)()
     SetDescription(value *string)()
     SetLabels(value []string)()
     SetModuleId(value *string)()
