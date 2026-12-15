@@ -12606,6 +12606,141 @@
         }
       }
     },
+    "/stacks/{stack_id}/notification-configurations": {
+      "get": {
+        "summary": "List Notification Configurations for a Stack",
+        "description": "List all notification configurations for a given stack.\n",
+        "operationId": "listStackNotificationConfigurations",
+        "tags": [
+          "Notification Configurations"
+        ],
+        "parameters": [
+          {
+            "name": "stack_id",
+            "in": "path",
+            "description": "The ID of the stack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields[notification-configurations]",
+            "description": "Return only the specified fields for notification-configurations resource(s) in the response. Use underscores for identifiers that contain a dash: For example, auto_apply instead of auto-apply. An empty value indicates that no fields should be returned.",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/notification-configurations"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Stack not found",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/errors"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a Notification Configuration for a Stack",
+        "description": "Create a new notification configuration for a given stack.\n",
+        "operationId": "createStackNotificationConfiguration",
+        "tags": [
+          "Notification Configurations"
+        ],
+        "parameters": [
+          {
+            "name": "stack_id",
+            "in": "path",
+            "description": "The ID of the stack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/vnd.api+json": {
+              "schema": {
+                "$ref": "#/components/schemas/notification-configurations-envelope"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Notification configuration created successfully",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/notification-configurations-envelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/errors"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Stack not found",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/errors"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/vnd.api+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/errors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace_id}/notification-configurations": {
       "get": {
         "operationId": "listWorkspaceNotificationConfigurations",
@@ -46912,7 +47047,7 @@
             "type": "object",
             "properties": {
               "subscribable": {
-                "description": "The resource (workspace, project, or team) this notification is configured for.",
+                "description": "The resource (workspace, project, team, or stack) this notification is configured for.",
                 "$ref": "#/components/schemas/subscribable-has-one"
               },
               "users": {

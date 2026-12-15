@@ -85,6 +85,11 @@ func (m *WithStack_ItemRequestBuilder) Get(ctx context.Context, requestConfigura
 func (m *WithStack_ItemRequestBuilder) LatestOutputSummary()(*ItemLatestOutputSummaryRequestBuilder) {
     return NewItemLatestOutputSummaryRequestBuilderInternal(m.BaseRequestBuilder.PathParameters, m.BaseRequestBuilder.RequestAdapter)
 }
+// NotificationConfigurations the notificationConfigurations property
+// returns a *ItemNotificationConfigurationsRequestBuilder when successful
+func (m *WithStack_ItemRequestBuilder) NotificationConfigurations()(*ItemNotificationConfigurationsRequestBuilder) {
+    return NewItemNotificationConfigurationsRequestBuilderInternal(m.BaseRequestBuilder.PathParameters, m.BaseRequestBuilder.RequestAdapter)
+}
 // Patch update a stack
 // returns a StacksEnvelopeable when successful
 // returns a Errors error when the service returns a 4XX or 5XX status code
