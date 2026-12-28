@@ -1767,3 +1767,185 @@ func TestPolicySetsCreateWithTagSelectors(t *testing.T) {
 		assert.False(t, selectorsByKey["team"].IsExclude)
 	})
 }
+
+func TestPolicySetsInclusionType(t *testing.T) {
+	skipIfEnterprise(t)
+	t.Parallel()
+
+	client := testClient(t)
+	ctx := context.Background()
+
+	orgTest, orgTestCleanup := createOrganization(t, client)
+	defer orgTestCleanup()
+
+	upgradeOrganizationSubscription(t, client, orgTest)
+
+	t.Run("invalid value rejected client-side", func(t *testing.T) {
+		_, err := client.PolicySets.Create(ctx, orgTest.Name, PolicySetCreateOptions{
+			Name:          String("bogus-" + randomString(t)),
+			Kind:          OPA,
+			InclusionType: NullableString("bogus"),
+		})
+		assert.Equal(t, ErrInvalidInclusionType, err)
+
+		_, err = client.PolicySets.Update(ctx, "polset-xxxxxxxx", PolicySetUpdateOptions{
+			InclusionType: NullableString("bogus"),
+		})
+		assert.Equal(t, ErrInvalidInclusionType, err)
+	})
+
+	// Older servers drop the unknown attribute, so detect support first.
+	probe, err := client.PolicySets.Create(ctx, orgTest.Name, PolicySetCreateOptions{
+		Name:          String("probe-" + randomString(t)),
+		Kind:          OPA,
+		InclusionType: NullableString(string(InclusionTypeExplicit)),
+	})
+	require.NoError(t, err)
+	if probe.InclusionType == nil {
+		t.Skip("server does not support policy set inclusion-type")
+	}
+
+	create := func(t *testing.T, opts PolicySetCreateOptions) *PolicySet {
+		t.Helper()
+		opts.Name = String("it-" + randomString(t))
+		ps, err := client.PolicySets.Create(ctx, orgTest.Name, opts)
+		require.NoError(t, err)
+		return ps
+	}
+
+	t.Run("create and read", func(t *testing.T) {
+		cases := []struct {
+			name string
+			it   InclusionType
+			opts PolicySetCreateOptions
+		}{
+			{"workspaces", InclusionTypeWorkspaces, PolicySetCreateOptions{Kind: OPA, Global: Bool(true)}},
+			{"explicit", InclusionTypeExplicit, PolicySetCreateOptions{Kind: OPA, Global: Bool(false)}},
+			{"tags", InclusionTypeTags, PolicySetCreateOptions{
+				Kind:                     OPA,
+				Global:                   Bool(false),
+				TagSelectorMatchingLogic: NullableString("any"),
+			}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				tc.opts.InclusionType = NullableString(string(tc.it))
+				ps := create(t, tc.opts)
+				require.NotNil(t, ps.InclusionType)
+				assert.Equal(t, string(tc.it), *ps.InclusionType)
+
+				read, err := client.PolicySets.Read(ctx, ps.ID)
+				require.NoError(t, err)
+				require.NotNil(t, read.InclusionType)
+				assert.Equal(t, string(tc.it), *read.InclusionType)
+			})
+		}
+	})
+
+	t.Run("update chain", func(t *testing.T) {
+		ps := create(t, PolicySetCreateOptions{
+			Kind:          OPA,
+			InclusionType: NullableString(string(InclusionTypeExplicit)),
+		})
+		for _, it := range []InclusionType{InclusionTypeWorkspaces, InclusionTypeTags, InclusionTypeExplicit} {
+			updated, err := client.PolicySets.Update(ctx, ps.ID, PolicySetUpdateOptions{
+				InclusionType: NullableString(string(it)),
+				// Atlas requires matching logic when switching to tags.
+				TagSelectorMatchingLogic: NullableString("any"),
+			})
+			require.NoError(t, err, string(it))
+			require.NotNil(t, updated.InclusionType, string(it))
+			assert.Equal(t, string(it), *updated.InclusionType)
+		}
+	})
+
+	t.Run("keeps value when unset", func(t *testing.T) {
+		ps := create(t, PolicySetCreateOptions{
+			Kind:          OPA,
+			InclusionType: NullableString(string(InclusionTypeExplicit)),
+		})
+		// Global is intentionally not sent, so the server must not recompute the type.
+		updated, err := client.PolicySets.Update(ctx, ps.ID, PolicySetUpdateOptions{
+			Description: String("updated description"),
+		})
+		require.NoError(t, err)
+		require.NotNil(t, updated.InclusionType)
+		assert.Equal(t, string(InclusionTypeExplicit), *updated.InclusionType)
+	})
+
+	t.Run("clears with NullString", func(t *testing.T) {
+		ps := create(t, PolicySetCreateOptions{
+			Kind:          OPA,
+			InclusionType: NullableString(string(InclusionTypeExplicit)),
+		})
+		updated, err := client.PolicySets.Update(ctx, ps.ID, PolicySetUpdateOptions{
+			InclusionType: NullString(),
+		})
+		require.NoError(t, err)
+		assert.Nil(t, updated.InclusionType)
+	})
+
+	t.Run("tfpolicy global and stacks", func(t *testing.T) {
+		skipUnlessBeta(t)
+
+		githubIdentifier := os.Getenv("GITHUB_POLICY_SET_IDENTIFIER")
+		if githubIdentifier == "" {
+			t.Skip("Export a valid GITHUB_POLICY_SET_IDENTIFIER before running this test")
+		}
+
+		// Business has stacks disabled, so use a separate Standard org (stacks and TFPolicy entitled).
+		stacksOrg, stacksOrgCleanup := createOrganization(t, client)
+		defer stacksOrgCleanup()
+		newSubscriptionUpdater(stacksOrg).WithStandardEntitlementPlan().Update(t)
+
+		oc, ocCleanup := createOAuthToken(t, client, stacksOrg)
+		defer ocCleanup()
+
+		vcs := func() *VCSRepoOptions {
+			return &VCSRepoOptions{
+				Branch:       String("tfpolicy"),
+				Identifier:   String(githubIdentifier),
+				OAuthTokenID: String(oc.ID),
+			}
+		}
+
+		for _, it := range []InclusionType{InclusionTypeGlobal, InclusionTypeStacks, InclusionTypeExplicit} {
+			ps, err := client.PolicySets.Create(ctx, stacksOrg.Name, PolicySetCreateOptions{
+				Name:          String("it-" + randomString(t)),
+				Kind:          TFPolicy,
+				InclusionType: NullableString(string(it)),
+				VCSRepo:       vcs(),
+			})
+			require.NoError(t, err, string(it))
+			require.NotNil(t, ps.InclusionType, string(it))
+			assert.Equal(t, string(it), *ps.InclusionType)
+
+			read, err := client.PolicySets.Read(ctx, ps.ID)
+			require.NoError(t, err, string(it))
+			require.NotNil(t, read.InclusionType, string(it))
+			assert.Equal(t, string(it), *read.InclusionType)
+			assert.Equal(t, ps.Global, read.Global, string(it))
+
+			if it != InclusionTypeExplicit {
+				continue
+			}
+
+			// An explicit set with no attachments may move to an all-scope type.
+			for _, next := range []InclusionType{InclusionTypeStacks, InclusionTypeGlobal} {
+				updated, err := client.PolicySets.Update(ctx, ps.ID, PolicySetUpdateOptions{
+					InclusionType: NullableString(string(next)),
+				})
+				require.NoError(t, err, string(next))
+				require.NotNil(t, updated.InclusionType, string(next))
+				assert.Equal(t, string(next), *updated.InclusionType)
+				assert.Equal(t, next == InclusionTypeGlobal, updated.Global, string(next))
+
+				read, err := client.PolicySets.Read(ctx, ps.ID)
+				require.NoError(t, err, string(next))
+				require.NotNil(t, read.InclusionType, string(next))
+				assert.Equal(t, string(next), *read.InclusionType)
+				assert.Equal(t, next == InclusionTypeGlobal, read.Global, string(next))
+			}
+		}
+	})
+}

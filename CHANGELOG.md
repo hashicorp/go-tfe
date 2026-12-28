@@ -2,7 +2,7 @@
 
 ## Enhancements
 
-* Adds InclusionType to PolicySet, PolicySetCreateOptions and PolicySetUpdateOptions for the policy set `inclusion-type` attribute by @vidt-git [#1587](https://github.com/hashicorp/go-tfe/pull/1587)
+* Adds InclusionType to PolicySet, PolicySetCreateOptions and PolicySetUpdateOptions for the policy set `inclusion-type` attribute, plus InclusionType typed constants (InclusionTypeGlobal, InclusionTypeWorkspaces, InclusionTypeStacks, InclusionTypeExplicit, InclusionTypeTags) by @vidt-git [#1587](https://github.com/hashicorp/go-tfe/pull/1587)
 
 # v1.112.0
 

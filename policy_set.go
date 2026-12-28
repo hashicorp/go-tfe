@@ -25,6 +25,18 @@ const (
 	TFPolicy PolicyKind = "tfpolicy"
 )
 
+// InclusionType describes how a policy set is attached to resources.
+// Use these values with the InclusionType fields, which remain strings.
+type InclusionType string
+
+const (
+	InclusionTypeGlobal     InclusionType = "global"
+	InclusionTypeWorkspaces InclusionType = "workspaces"
+	InclusionTypeStacks     InclusionType = "stacks"
+	InclusionTypeExplicit   InclusionType = "explicit"
+	InclusionTypeTags       InclusionType = "tags"
+)
+
 // PolicySets describes all the policy set related methods that the Terraform
 // Enterprise API supports.
 //
@@ -771,8 +783,8 @@ func (o PolicySetCreateOptions) valid() error {
 		if err != nil {
 			return err
 		}
-		switch v {
-		case "global", "workspaces", "stacks", "explicit", "tags":
+		switch InclusionType(v) {
+		case InclusionTypeGlobal, InclusionTypeWorkspaces, InclusionTypeStacks, InclusionTypeExplicit, InclusionTypeTags:
 		default:
 			return ErrInvalidInclusionType
 		}
@@ -828,8 +840,8 @@ func (o PolicySetUpdateOptions) valid() error {
 		if err != nil {
 			return err
 		}
-		switch v {
-		case "global", "workspaces", "stacks", "explicit", "tags":
+		switch InclusionType(v) {
+		case InclusionTypeGlobal, InclusionTypeWorkspaces, InclusionTypeStacks, InclusionTypeExplicit, InclusionTypeTags:
 		default:
 			return ErrInvalidInclusionType
 		}
