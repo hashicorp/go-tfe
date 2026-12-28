@@ -386,6 +386,8 @@ var (
 
 	ErrInvalidTagSelectorMatchingLogic = errors.New(`tag selector matching logic must be "any" or "all"`)
 
+	ErrInvalidInclusionType = errors.New(`inclusion type must be one of "global", "workspaces", "stacks", "explicit" or "tags"`)
+
 	ErrRequiredPlan = errors.New("plan is required")
 
 	ErrRequiredPolicies = errors.New("policies is required")

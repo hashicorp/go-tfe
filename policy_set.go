@@ -127,6 +127,11 @@ type PolicySet struct {
 	// nil when no tag selectors are active.
 	TagSelectorMatchingLogic *string `jsonapi:"attr,tag-selector-matching-logic"`
 
+	// InclusionType controls how this policy set is attached to resources.
+	// One of "global", "workspaces", "stacks", "explicit" or "tags".
+	// nil when unset.
+	InclusionType *string `jsonapi:"attr,inclusion-type"`
+
 	// Relations
 	// The organization to which the policy set belongs to.
 	Organization *Organization `jsonapi:"relation,organization"`
@@ -259,6 +264,10 @@ type PolicySetCreateOptions struct {
 	// Three-state: zero value (unset) = field omitted from request body (don't touch);
 	// NullableString("any"/"all") = set value; NullString() = explicitly clear.
 	TagSelectorMatchingLogic jsonapi.NullableAttr[string] `jsonapi:"attr,tag-selector-matching-logic,omitempty"`
+
+	// Three-state: zero value (unset) = field omitted from request body (don't touch);
+	// NullableString("global"/"workspaces"/"stacks"/"explicit"/"tags") = set value; NullString() = explicitly clear.
+	InclusionType jsonapi.NullableAttr[string] `jsonapi:"attr,inclusion-type,omitempty"`
 }
 
 // PolicySetUpdateOptions represents the options for updating a policy set.
@@ -307,6 +316,10 @@ type PolicySetUpdateOptions struct {
 	// Three-state: zero value (unset) = field omitted from request body (don't touch);
 	// NullableString("any"/"all") = set value; NullString() = explicitly clear.
 	TagSelectorMatchingLogic jsonapi.NullableAttr[string] `jsonapi:"attr,tag-selector-matching-logic,omitempty"`
+
+	// Three-state: zero value (unset) = field omitted from request body (don't touch);
+	// NullableString("global"/"workspaces"/"stacks"/"explicit"/"tags") = set value; NullString() = explicitly clear.
+	InclusionType jsonapi.NullableAttr[string] `jsonapi:"attr,inclusion-type,omitempty"`
 }
 
 // PolicySetAddPoliciesOptions represents the options for adding policies
@@ -753,6 +766,17 @@ func (o PolicySetCreateOptions) valid() error {
 			return ErrInvalidTagSelectorMatchingLogic
 		}
 	}
+	if o.InclusionType.IsSpecified() && !o.InclusionType.IsNull() {
+		v, err := o.InclusionType.Get()
+		if err != nil {
+			return err
+		}
+		switch v {
+		case "global", "workspaces", "stacks", "explicit", "tags":
+		default:
+			return ErrInvalidInclusionType
+		}
+	}
 	return nil
 }
 
@@ -797,6 +821,17 @@ func (o PolicySetUpdateOptions) valid() error {
 		}
 		if v != "any" && v != "all" {
 			return ErrInvalidTagSelectorMatchingLogic
+		}
+	}
+	if o.InclusionType.IsSpecified() && !o.InclusionType.IsNull() {
+		v, err := o.InclusionType.Get()
+		if err != nil {
+			return err
+		}
+		switch v {
+		case "global", "workspaces", "stacks", "explicit", "tags":
+		default:
+			return ErrInvalidInclusionType
 		}
 	}
 	return nil

@@ -1,3 +1,9 @@
+# Unreleased
+
+## Enhancements
+
+* Adds InclusionType to PolicySet, PolicySetCreateOptions and PolicySetUpdateOptions for the policy set `inclusion-type` attribute
+
 # v1.112.0
 
 ## Enhancements
